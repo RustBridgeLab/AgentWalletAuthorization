@@ -1,0 +1,11 @@
+
+[package]
+name = "agent-identity"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Agent identity structures and validation for AI Agent wallets."
+
+[lib]
+name = "agent_identity"
+path = "src/lib.rs"
