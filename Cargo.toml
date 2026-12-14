@@ -3,7 +3,7 @@
 resolver = "2"
 members = [
     "crates/agent-identity",
-    "crates/authorization", "crates/spending-policy",
+    "crates/authorization", "crates/execution-engine", "crates/spending-policy",
 ]
 
 [workspace.package]

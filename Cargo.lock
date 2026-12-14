@@ -11,5 +11,14 @@ name = "authorization"
 version = "0.1.0"
 
 [[package]]
+name = "execution-engine"
+version = "0.1.0"
+dependencies = [
+ "agent-identity",
+ "authorization",
+ "spending-policy",
+]
+
+[[package]]
 name = "spending-policy"
 version = "0.1.0"

@@ -1,0 +1,10 @@
+[package]
+name = "execution-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+agent-identity = { path = "../agent-identity" }
+authorization = { path = "../authorization" }
+spending-policy = { path = "../spending-policy" }
