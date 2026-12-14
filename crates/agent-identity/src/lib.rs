@@ -1,4 +1,3 @@
-
 use std::fmt;
 
 /// Basic identity representation for an AI Agent.
@@ -107,48 +106,28 @@ mod tests {
 
     #[test]
     fn test_reject_empty_agent_id() {
-        let result = AgentIdentity::new(
-            "",
-            "human-owner-001",
-            "sha256:example",
-            1765700000,
-        );
+        let result = AgentIdentity::new("", "human-owner-001", "sha256:example", 1765700000);
 
         assert_eq!(result, Err(IdentityError::EmptyAgentId));
     }
 
     #[test]
     fn test_reject_empty_owner_id() {
-        let result = AgentIdentity::new(
-            "agent-001",
-            " ",
-            "sha256:example",
-            1765700000,
-        );
+        let result = AgentIdentity::new("agent-001", " ", "sha256:example", 1765700000);
 
         assert_eq!(result, Err(IdentityError::EmptyOwnerId));
     }
 
     #[test]
     fn test_reject_empty_fingerprint() {
-        let result = AgentIdentity::new(
-            "agent-001",
-            "human-owner-001",
-            " ",
-            1765700000,
-        );
+        let result = AgentIdentity::new("agent-001", "human-owner-001", " ", 1765700000);
 
         assert_eq!(result, Err(IdentityError::EmptyKeyFingerprint));
     }
 
     #[test]
     fn test_reject_zero_timestamp() {
-        let result = AgentIdentity::new(
-            "agent-001",
-            "human-owner-001",
-            "sha256:example",
-            0,
-        );
+        let result = AgentIdentity::new("agent-001", "human-owner-001", "sha256:example", 0);
 
         assert_eq!(result, Err(IdentityError::InvalidTimestamp));
     }
