@@ -9,3 +9,7 @@ version = "0.1.0"
 [[package]]
 name = "authorization"
 version = "0.1.0"
+
+[[package]]
+name = "spending-policy"
+version = "0.1.0"
