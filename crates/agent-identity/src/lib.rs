@@ -3,17 +3,10 @@ use std::fmt;
 /// Basic identity representation for an AI Agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentIdentity {
-    /// Unique identifier assigned to the agent.
-    pub agent_id: String,
-
-    /// Identifier of the human owner.
-    pub owner_id: String,
-
-    /// Fingerprint of the agent's public key.
-    pub public_key_fingerprint: String,
-
-    /// Unix timestamp (seconds) when the identity was created.
-    pub created_at: u64,
+    agent_id: String,
+    owner_id: String,
+    public_key_fingerprint: String,
+    created_at: u64,
 }
 
 /// Identity validation errors.
@@ -33,7 +26,9 @@ impl fmt::Display for IdentityError {
             Self::EmptyKeyFingerprint => {
                 write!(f, "Public key fingerprint cannot be empty")
             }
-            Self::InvalidTimestamp => write!(f, "Creation timestamp must be positive"),
+            Self::InvalidTimestamp => {
+                write!(f, "Creation timestamp must be positive")
+            }
         }
     }
 }
@@ -57,6 +52,26 @@ impl AgentIdentity {
 
         identity.validate()?;
         Ok(identity)
+    }
+
+    /// Returns the agent identifier.
+    pub fn agent_id(&self) -> &str {
+        &self.agent_id
+    }
+
+    /// Returns the human owner identifier.
+    pub fn owner_id(&self) -> &str {
+        &self.owner_id
+    }
+
+    /// Returns the public key fingerprint.
+    pub fn public_key_fingerprint(&self) -> &str {
+        &self.public_key_fingerprint
+    }
+
+    /// Returns the creation timestamp.
+    pub fn created_at(&self) -> u64 {
+        self.created_at
     }
 
     /// Validates the required identity fields.
@@ -99,8 +114,8 @@ mod tests {
     fn test_create_valid_identity() {
         let identity = valid_identity();
 
-        assert_eq!(identity.agent_id, "agent-001");
-        assert_eq!(identity.owner_id, "human-owner-001");
+        assert_eq!(identity.agent_id(), "agent-001");
+        assert_eq!(identity.owner_id(), "human-owner-001");
         assert!(identity.validate().is_ok());
     }
 
@@ -138,5 +153,31 @@ mod tests {
         let cloned = identity.clone();
 
         assert_eq!(identity, cloned);
+    }
+
+    #[test]
+    fn test_reject_whitespace_agent_id() {
+        let result = AgentIdentity::new("   ", "human-owner-001", "sha256:example", 1765700000);
+
+        assert_eq!(result, Err(IdentityError::EmptyAgentId));
+    }
+
+    #[test]
+    fn test_reject_whitespace_fingerprint() {
+        let result = AgentIdentity::new("agent-001", "human-owner-001", "   ", 1765700000);
+
+        assert_eq!(result, Err(IdentityError::EmptyKeyFingerprint));
+    }
+
+    #[test]
+    fn test_identity_getters() {
+        let identity = valid_identity();
+
+        assert_eq!(
+            identity.public_key_fingerprint(),
+            "sha256:example-fingerprint"
+        );
+
+        assert_eq!(identity.created_at(), 1765700000);
     }
 }
