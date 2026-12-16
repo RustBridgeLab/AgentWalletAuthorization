@@ -5,6 +5,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+ed25519-dalek = "3.0.0"
+getrandom = "0.4.4"
+zeroize = "1"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 sha2 = "0.10"
 hex = "0.4"

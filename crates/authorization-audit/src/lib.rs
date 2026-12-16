@@ -371,3 +371,6 @@ mod tests {
 mod store;
 
 pub use store::AuditStore;
+
+mod signer;
+pub use signer::{verify_checkpoint_signature, CheckpointSigner, SignerError};
