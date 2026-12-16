@@ -23,7 +23,10 @@ impl AnchorRecord {
         let head_hash = head_hash.into();
         let checkpoint_hash = checkpoint_hash.into();
 
-        if chain_id.is_empty() || head_hash.is_empty() || checkpoint_hash.is_empty() {
+        if chain_id.trim().is_empty()
+            || head_hash.trim().is_empty()
+            || checkpoint_hash.trim().is_empty()
+        {
             return Err(AnchorError::InvalidRecord);
         }
 
@@ -146,6 +149,20 @@ impl CheckpointAnchor for MemoryCheckpointAnchor {
     }
 }
 
+impl AnchorRecord {
+    pub(crate) fn validate(&self) -> Result<(), AnchorError> {
+        if self.chain_id.trim().is_empty()
+            || self.head_hash.trim().is_empty()
+            || self.checkpoint_hash.trim().is_empty()
+            || self.event_count > self.last_sequence
+        {
+            return Err(AnchorError::InvalidRecord);
+        }
+
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +207,24 @@ mod tests {
 
         assert_eq!(value.event_count(), 2);
         assert_eq!(value.last_sequence(), 3);
+    }
+
+    #[test]
+    fn test_whitespace_only_anchor_fields_are_rejected() {
+        assert_eq!(
+            AnchorRecord::new("   ", 1, 1, "head", "checkpoint"),
+            Err(AnchorError::InvalidRecord)
+        );
+
+        assert_eq!(
+            AnchorRecord::new("chain", 1, 1, "   ", "checkpoint"),
+            Err(AnchorError::InvalidRecord)
+        );
+
+        assert_eq!(
+            AnchorRecord::new("chain", 1, 1, "head", "   "),
+            Err(AnchorError::InvalidRecord)
+        );
     }
 
     #[test]

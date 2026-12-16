@@ -380,3 +380,18 @@ pub use anchor::{AnchorError, AnchorRecord, CheckpointAnchor, MemoryCheckpointAn
 
 mod file_anchor;
 pub use file_anchor::FileCheckpointAnchor;
+
+mod remote_protocol;
+pub use remote_protocol::{
+    AnchorOperation, AnchorRequest, AnchorResponse, AnchorResponseStatus, ProtocolError,
+    SignedAnchorResponse, REMOTE_PROTOCOL_VERSION,
+};
+
+mod remote_signer;
+pub use remote_signer::{
+    verify_signed_anchor_response, verify_signed_anchor_response_for_request, RemoteResponseSigner,
+    RemoteSignerError,
+};
+
+mod remote_anchor_store;
+pub use remote_anchor_store::RemoteAnchorStore;
