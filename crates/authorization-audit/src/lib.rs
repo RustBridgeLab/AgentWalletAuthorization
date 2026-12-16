@@ -377,3 +377,6 @@ pub use signer::{verify_checkpoint_signature, CheckpointSigner, SignerError};
 
 mod anchor;
 pub use anchor::{AnchorError, AnchorRecord, CheckpointAnchor, MemoryCheckpointAnchor};
+
+mod file_anchor;
+pub use file_anchor::FileCheckpointAnchor;

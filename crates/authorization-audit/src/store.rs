@@ -161,8 +161,7 @@ impl AuditStore {
             timestamp,
             details,
             previous_hash,
-        )
-        .map_err(|e| e)?;
+        )?;
 
         let timestamp_db =
             i64::try_from(event.timestamp()).map_err(|_| AuditError::InvalidTimestamp)?;
@@ -231,7 +230,7 @@ impl AuditStore {
             .optional()
             .map_err(|e| AuditError::Database(e.to_string()))?;
 
-        row.map(|record| Self::decode_record(record)).transpose()
+        row.map(Self::decode_record).transpose()
     }
 
     fn decode_record(
