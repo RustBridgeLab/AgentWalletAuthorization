@@ -335,4 +335,45 @@ mod tests {
         assert_eq!(loaded.revoked_at(), Some(150));
         assert_eq!(loaded.permissions().len(), 2);
     }
+
+    #[test]
+    fn test_persist_authorization_after_reopen() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+
+        let path = std::env::temp_dir().join(format!(
+            "agent_authorization_{}_{}.db",
+            std::process::id(),
+            timestamp
+        ));
+
+        let db_path = path.to_str().unwrap();
+
+        let auth = create_authorization();
+
+        // First connection: save authorization.
+        {
+            let store = AuthorizationStore::open(db_path).unwrap();
+            store.save(&auth).unwrap();
+        }
+
+        // Second connection: reopen and retrieve authorization.
+        {
+            let store = AuthorizationStore::open(db_path).unwrap();
+
+            let loaded = store
+                .get("auth-001")
+                .unwrap()
+                .expect("Authorization should survive database reopen");
+
+            assert_eq!(loaded, auth);
+        }
+
+        // Clean up temporary database file.
+        std::fs::remove_file(&path).unwrap();
+    }
 }
