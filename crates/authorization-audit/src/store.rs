@@ -1,10 +1,11 @@
-use crate::{AuditCheckpoint, AuditError, AuditEvent, AuditEventType};
+use crate::{current_timestamp, AuditCheckpoint, AuditError, AuditEvent, AuditEventType};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 const GENESIS_HASH: &str = "GENESIS";
 
 pub struct AuditStore {
     connection: Connection,
+    chain_id: String,
 }
 
 impl AuditStore {
@@ -30,12 +31,23 @@ impl AuditStore {
             None => 0,
         };
 
-        let head_hash = head_hash.unwrap_or_else(|| "GENESIS".to_string());
+        let head_hash = head_hash.unwrap_or_else(|| GENESIS_HASH.to_string());
 
-        Ok(AuditCheckpoint::new(event_count, last_sequence, head_hash))
+        Ok(AuditCheckpoint::new(
+            1,
+            self.chain_id.clone(),
+            current_timestamp()?,
+            event_count,
+            last_sequence,
+            head_hash,
+        ))
     }
 
     pub fn verify_checkpoint(&self, checkpoint: &AuditCheckpoint) -> Result<bool, AuditError> {
+        if checkpoint.format_version() != 1 || checkpoint.chain_id() != self.chain_id {
+            return Ok(false);
+        }
+
         if !self.verify_chain()? {
             return Ok(false);
         }
@@ -75,7 +87,46 @@ impl AuditStore {
             )
             .map_err(|e| AuditError::Database(e.to_string()))?;
 
-        Ok(Self { connection })
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS audit_metadata (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );",
+            )
+            .map_err(|e| AuditError::Database(e.to_string()))?;
+
+        let existing_chain_id: Option<String> = connection
+            .query_row(
+                "SELECT value FROM audit_metadata WHERE key = 'chain_id'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AuditError::Database(e.to_string()))?;
+
+        if existing_chain_id.is_none() {
+            let generated_chain_id = uuid::Uuid::new_v4().to_string();
+
+            connection
+                .execute(
+                    "INSERT OR IGNORE INTO audit_metadata (key, value) VALUES ('chain_id', ?1)",
+                    params![generated_chain_id],
+                )
+                .map_err(|e| AuditError::Database(e.to_string()))?;
+        }
+
+        let chain_id: String = connection
+            .query_row(
+                "SELECT value FROM audit_metadata WHERE key = 'chain_id'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| AuditError::Database(e.to_string()))?;
+        Ok(Self {
+            connection,
+            chain_id,
+        })
     }
 
     pub fn append(
@@ -389,6 +440,66 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[test]
+    fn test_chain_id_persists_after_reopen() {
+        let path = temp_db_path("chain_id_reopen");
+
+        let original_chain_id;
+
+        {
+            let store = AuditStore::open(path.to_str().unwrap()).unwrap();
+            original_chain_id = store.create_checkpoint().unwrap().chain_id().to_string();
+        }
+
+        {
+            let store = AuditStore::open(path.to_str().unwrap()).unwrap();
+            let reopened_chain_id = store.create_checkpoint().unwrap().chain_id().to_string();
+
+            assert_eq!(original_chain_id, reopened_chain_id);
+        }
+
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn test_different_databases_have_different_chain_ids() {
+        let path_a = temp_db_path("chain_isolation_a");
+        let path_b = temp_db_path("chain_isolation_b");
+
+        let store_a = AuditStore::open(path_a.to_str().unwrap()).unwrap();
+        let store_b = AuditStore::open(path_b.to_str().unwrap()).unwrap();
+
+        let chain_id_a = store_a.create_checkpoint().unwrap().chain_id().to_string();
+        let chain_id_b = store_b.create_checkpoint().unwrap().chain_id().to_string();
+
+        assert_ne!(chain_id_a, chain_id_b);
+
+        drop(store_a);
+        drop(store_b);
+
+        std::fs::remove_file(path_a).unwrap();
+        std::fs::remove_file(path_b).unwrap();
+    }
+    #[test]
+    fn test_checkpoint_validity_and_invalidation() {
+        let path = temp_db_path("checkpoint_validity");
+
+        {
+            let mut store = AuditStore::open(path.to_str().unwrap()).unwrap();
+
+            append_test_event(&mut store, "event-001", "auth-001", 100);
+
+            let checkpoint = store.create_checkpoint().unwrap();
+
+            assert!(store.verify_checkpoint(&checkpoint).unwrap());
+
+            append_test_event(&mut store, "event-002", "auth-001", 110);
+
+            assert!(!store.verify_checkpoint(&checkpoint).unwrap());
+        }
+
+        std::fs::remove_file(path).unwrap();
+    }
     #[test]
     fn test_reject_duplicate_event_id() {
         let path = temp_db_path("duplicate");

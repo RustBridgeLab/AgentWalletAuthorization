@@ -48,12 +48,27 @@ pub enum AuditError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditCheckpoint {
+    format_version: u32,
+    chain_id: String,
+    created_at: u64,
     event_count: u64,
     last_sequence: u64,
     head_hash: String,
 }
 
 impl AuditCheckpoint {
+    pub fn format_version(&self) -> u32 {
+        self.format_version
+    }
+
+    pub fn chain_id(&self) -> &str {
+        &self.chain_id
+    }
+
+    pub fn created_at(&self) -> u64 {
+        self.created_at
+    }
+
     pub fn event_count(&self) -> u64 {
         self.event_count
     }
@@ -66,8 +81,18 @@ impl AuditCheckpoint {
         &self.head_hash
     }
 
-    pub(crate) fn new(event_count: u64, last_sequence: u64, head_hash: String) -> Self {
+    pub(crate) fn new(
+        format_version: u32,
+        chain_id: String,
+        created_at: u64,
+        event_count: u64,
+        last_sequence: u64,
+        head_hash: String,
+    ) -> Self {
         Self {
+            format_version,
+            chain_id,
+            created_at,
             event_count,
             last_sequence,
             head_hash,

@@ -8,4 +8,4 @@ edition = "2021"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 sha2 = "0.10"
 hex = "0.4"
-
+uuid = { version = "1", features = ["v4"] }
