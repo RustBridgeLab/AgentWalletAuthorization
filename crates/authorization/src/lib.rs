@@ -304,4 +304,89 @@ mod tests {
             Err(AuthorizationError::RevocationBeforeCreation)
         );
     }
+
+    #[test]
+    fn test_authorize_at_creation_time() {
+        let auth = create_authorization();
+
+        assert_eq!(
+            auth.authorize("agent-001", "owner-001", Permission::ReadBalance, 100,),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn test_reject_at_exact_expiration_time() {
+        let auth = create_authorization();
+
+        assert_eq!(
+            auth.authorize("agent-001", "owner-001", Permission::ReadBalance, 200,),
+            Err(AuthorizationError::Expired)
+        );
+    }
+
+    #[test]
+    fn test_reject_at_revocation_time() {
+        let mut auth = create_authorization();
+
+        auth.revoke(150).unwrap();
+
+        assert_eq!(
+            auth.authorize("agent-001", "owner-001", Permission::ReadBalance, 150,),
+            Err(AuthorizationError::Revoked)
+        );
+    }
+
+    #[test]
+    fn test_allow_revocation_at_creation_time() {
+        let mut auth = create_authorization();
+
+        assert_eq!(auth.revoke(100), Ok(()));
+        assert_eq!(auth.revoked_at(), Some(100));
+    }
+
+    #[test]
+    fn test_reject_whitespace_authorization_id() {
+        let result = Authorization::new(
+            "   ",
+            "agent-001",
+            "owner-001",
+            vec![Permission::ReadBalance],
+            100,
+            200,
+        );
+
+        assert_eq!(
+            result.unwrap_err(),
+            AuthorizationError::EmptyAuthorizationId
+        );
+    }
+
+    #[test]
+    fn test_reject_whitespace_owner_id() {
+        let result = Authorization::new(
+            "auth-001",
+            "agent-001",
+            "   ",
+            vec![Permission::ReadBalance],
+            100,
+            200,
+        );
+
+        assert_eq!(result.unwrap_err(), AuthorizationError::EmptyOwnerId);
+    }
+
+    #[test]
+    fn test_reject_whitespace_agent_id() {
+        let result = Authorization::new(
+            "auth-001",
+            "   ",
+            "owner-001",
+            vec![Permission::ReadBalance],
+            100,
+            200,
+        );
+
+        assert_eq!(result.unwrap_err(), AuthorizationError::EmptyAgentId);
+    }
 }
