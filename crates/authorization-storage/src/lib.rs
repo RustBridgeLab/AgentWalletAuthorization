@@ -1,5 +1,5 @@
 use authorization::{Authorization, AuthorizationError, Permission};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::fmt;
 
 #[derive(Debug)]
@@ -10,6 +10,7 @@ pub enum StorageError {
     InvalidStoredPermission(String),
     InvalidStoredRecord,
     NotFound,
+    AlreadyRevoked,
 }
 
 impl fmt::Display for StorageError {
@@ -41,6 +42,7 @@ impl AuthorizationStore {
     /// Opens a SQLite database and initializes its schema.
     pub fn open(path: &str) -> Result<Self, StorageError> {
         let connection = Connection::open(path)?;
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
 
         connection.execute_batch(
             "
@@ -189,21 +191,48 @@ impl AuthorizationStore {
 
     /// Permanently revokes a stored authorization.
     pub fn revoke(&mut self, authorization_id: &str, revoked_at: u64) -> Result<(), StorageError> {
-        let mut authorization = self.get(authorization_id)?.ok_or(StorageError::NotFound)?;
+        let revoked_at_db =
+            i64::try_from(revoked_at).map_err(|_| StorageError::InvalidTimestamp)?;
 
-        authorization.revoke(revoked_at)?;
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
 
-        let revoked_at = i64::try_from(revoked_at).map_err(|_| StorageError::InvalidTimestamp)?;
+        let record = tx
+            .query_row(
+                "SELECT created_at, revoked_at FROM authorizations WHERE authorization_id = ?1",
+                params![authorization_id],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?)),
+            )
+            .optional()?;
 
-        self.connection.execute(
-            "
-            UPDATE authorizations
-            SET revoked_at = ?1
-            WHERE authorization_id = ?2
-            ",
-            params![revoked_at, authorization_id],
+        let Some((created_at_db, existing_revoked_at)) = record else {
+            return Err(StorageError::NotFound);
+        };
+
+        if existing_revoked_at.is_some() {
+            return Err(StorageError::AlreadyRevoked);
+        }
+
+        let created_at =
+            u64::try_from(created_at_db).map_err(|_| StorageError::InvalidStoredRecord)?;
+
+        if revoked_at < created_at {
+            return Err(AuthorizationError::RevocationBeforeCreation.into());
+        }
+
+        let changed = tx.execute(
+            "UPDATE authorizations
+             SET revoked_at = ?1
+             WHERE authorization_id = ?2 AND revoked_at IS NULL",
+            params![revoked_at_db, authorization_id],
         )?;
 
+        if changed != 1 {
+            return Err(StorageError::AlreadyRevoked);
+        }
+
+        tx.commit()?;
         Ok(())
     }
 }
@@ -374,6 +403,72 @@ mod tests {
         }
 
         // Clean up temporary database file.
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn test_concurrent_revocation_only_one_succeeds() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+
+        let path = std::env::temp_dir().join(format!(
+            "agent_authorization_concurrent_{}_{}.db",
+            std::process::id(),
+            timestamp
+        ));
+
+        let db_path = path.to_str().unwrap().to_string();
+
+        {
+            let store = AuthorizationStore::open(&db_path).unwrap();
+            store.save(&create_authorization()).unwrap();
+        }
+
+        let barrier = Arc::new(Barrier::new(2));
+
+        let path_a = db_path.clone();
+        let barrier_a = Arc::clone(&barrier);
+
+        let handle_a = thread::spawn(move || {
+            let mut store = AuthorizationStore::open(&path_a).unwrap();
+            barrier_a.wait();
+            store.revoke("auth-001", 150)
+        });
+
+        let path_b = db_path.clone();
+        let barrier_b = Arc::clone(&barrier);
+
+        let handle_b = thread::spawn(move || {
+            let mut store = AuthorizationStore::open(&path_b).unwrap();
+            barrier_b.wait();
+            store.revoke("auth-001", 160)
+        });
+
+        let result_a = handle_a.join().unwrap();
+        let result_b = handle_b.join().unwrap();
+
+        let success_count = usize::from(result_a.is_ok()) + usize::from(result_b.is_ok());
+
+        let already_revoked_count =
+            usize::from(matches!(result_a, Err(StorageError::AlreadyRevoked)))
+                + usize::from(matches!(result_b, Err(StorageError::AlreadyRevoked)));
+
+        assert_eq!(success_count, 1);
+        assert_eq!(already_revoked_count, 1);
+
+        {
+            let store = AuthorizationStore::open(&db_path).unwrap();
+            let loaded = store.get("auth-001").unwrap().unwrap();
+
+            assert!(loaded.revoked_at() == Some(150) || loaded.revoked_at() == Some(160));
+        }
+
         std::fs::remove_file(&path).unwrap();
     }
 }
