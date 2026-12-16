@@ -1,0 +1,9 @@
+[package]
+name = "authorization-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+authorization = { version = "0.1.0", path = "../authorization" }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
